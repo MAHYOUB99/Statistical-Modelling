@@ -1,0 +1,563 @@
+---
+title: "R_Programming_assessment"
+date: "2025-12-19"
+student_number: "2794829"
+output: 
+   html_document:
+    toc: true
+    toc_float: true
+    number_sections: true
+---
+
+# loading all required packages
+
+```{r message=FALSE, warning=FALSE}
+# load the vroom library for data import 
+library(vroom)
+##load the tidyverse library for data manipulation and visualisation 
+library(tidyverse)
+# Load the Himsc library for descriptive statistics
+library(Hmisc)
+##load the fitdistrplus library for fitting distribution
+library(fitdistrplus)
+# load the glmmTMB for fiting a generalised linear mixed effects model
+library(glmmTMB)
+##load DHARMa for performing a dignostic checks
+library(DHARMa)
+# load lmer library for fitting a linear mixed effects model
+library(lme4)
+# load lmertest library for providing p value in linear model
+library(lmerTest)
+##load ggeffects for prediction plots
+library(ggeffects)
+
+
+
+```
+
+# loading data into R
+
+```{r message=FALSE,warning=FALSE}
+# load the data and save it as mahyoub_data
+Mahyoub_data <- vroom("C:/Users/be25894/OneDrive - University of Bristol/R_programming _assessment/mass_be25894.tsv/mass_be25894.tsv")
+
+```
+
+# Tidying data
+
+```{r}
+# viewing the dataset
+view(Mahyoub_data)
+
+```
+
+After viewing the dataset, we notice that each zebra appears three times with the same body mass. This happens because the environmental column measurements (distance to water, average temperature, and rainfall) are stored in separate rows. Since these values belong to the same species, we should convert the data to wide format. Place the environmental variables into individual columns.
+
+For this, we use the pivot_wider function [pivot_wider](https://tidyverse.r-universe.dev/articles/tidyr/pivot.html)
+
+```{r}
+# Create a new dataset 
+# Reshape the data from long to wide format
+#Convert env_var values into column names and env_value into column values 
+
+Mahyoub_data_converted <- Mahyoub_data %>%
+   pivot_wider(names_from = env_var, values_from = env_value)
+
+```
+
+## Data structure
+
+Check the class of the dataset to determine its data type
+
+```{r}
+# What class is the data
+class(Mahyoub_data_converted)
+ 
+```
+
+The dataset has three classes,as shown above.
+
+## Summarising data
+
+Using **describe** function, I check the data summary to identify any potential issues
+
+```{r}
+
+# Check a basic summary of the dataset
+describe(Mahyoub_data_converted)
+
+```
+
+This throws out a lot of information
+
+Mahyoub_data_converted contains 212 observations of single species(zebra)across five parks:Elphant Echo Trails,Golden Tusk Safari,Lionshade Wilderness, Savanna Whisper Reserve, and Zebra Horizon park. There are 11 variables in total, including numberic variables such as body_mass and ,distance_to_water_km and categorical varaibles such as habitate,migratory_status. The body mass between 196kg to 1423kg,with a median of 365 kg and a mean of 370 kg.The observed zebra are distributed across three habitat types:Desert(30%),Savanna(31%),Woodland(39%).
+
+* The habitat variable has 3 missing values.
+* Migratory_status variable has 5 missing values. 
+* Distance to water column has 4 missing Values.
+* Average_annual_rainfall_mm column has one missing value.
+* The body mass values 1423 and 1179 appear far from all the body mass data; they may have been entered incorrectly. They will be treated as NA values.
+* All missing values will be removed to avoid errors in the following analysis.
+* There are three distinct values for Migratory_status.This is absolutely because someone has spelled migratory and resident wrong. For instance, Mgriatory, Migrtaory, and Residjnt, Which need to be corrected to Migratory and Resident to keep the data consistent for analysis.
+
+# Data cleaning
+Here,the erorrs identified above should be corrected to avoid any issues in R.
+
+```{r}
+# Correct misspellings of "Migratory" and "Resident" 
+
+# Replace the value Residjnt with Resuident
+Mahyoub_data_converted$migratory_status[Mahyoub_data_converted$migratory_status == "Residjnt"] <- "Resident"
+
+# replace  the value Mgiratory with Migratory 
+Mahyoub_data_converted$migratory_status[Mahyoub_data_converted$migratory_status == "Mgiratory"] <- "Migratory"
+ 
+# Replace  the value Migrtaory with Migratory 
+Mahyoub_data_converted$migratory_status[Mahyoub_data_converted$migratory_status == "Migrtaory"] <- "Migratory"
+
+# Remove illogical values of the body mass
+#create a logical vector to identify which value > 1179, and then replace this with an NA:
+Mahyoub_data_converted$body_mass[Mahyoub_data_converted$body_mass>1179]<-NA
+
+```
+
+now,we remove all raws for any missing values(NA) from the dataset by using drop na function.
+
+```{r}
+# Create a new dataset 
+# Remove rows with missing values 
+Mahyoub_data_cleaned <- drop_na(Mahyoub_data_converted)
+
+```
+
+NOW, our data is clean and ready for visualisation. Our new dateset name is Mahyoub_data_cleaned 
+
+# Visualising data with ggplots
+
+We do visualising to ensure that we we do not have any missing or incorrect values after cleaning. by Visualising we canunderstand the structure of the data, which is the most important step before starting the analysis.
+
+Create a histogram to show distribution of the zebra body mass
+
+```{r warning=FALSE, message=FALSE}
+  # Create a ggplot where the x-axis represents body mass
+ggplot(Mahyoub_data_cleaned, aes(x = body_mass)) +
+  # add a histogram geom with pink color
+  geom_histogram(fill = "pink", binwidth = 20) +
+  # add a black and white theme
+  theme_bw() +
+  # add a title 
+  labs(
+    title = "Overall Distribution of Body Mass")
+
+```
+
+The histogram shows that body mass is approximately normally distributed.Most zebra weighing between 230 - 530 kg. The distribution between 250 - 410 kg, indicates this is the most common body mass range. A few outliers above 700 kg appear, but this do not effect the overall normal distribution.
+
+Create a histogram to show the distribution of the body mass a cross the various parks
+
+```{r message=FALSE, warning=FALSE}
+ # Create a ggplot where the x-axis represents body mass 
+ggplot(Mahyoub_data_cleaned, aes(x = body_mass)) +
+ # add a histogram layer using lightgreen bar 
+  geom_histogram(fill = "lightgreen", binwidth = 20) +
+ # Spilt the histogram over all parks
+  facet_wrap(~ park) +
+ # add theme 
+  theme_bw() +
+  # add a title
+    labs(
+      title = "Body Mass Distribution by Park"
+  
+    )
+  
+```
+
+This figure shows the distribution of body mass across parks. The x-axis represents the body mass in kg, and the y-axis represents the count. Each histogram represents a park, and most values fall within a similar range, approximately 200-450. Some parks, such as **Lionshade Wilderness**, **Savanna Whisper Reserve**, and **Zebra Horizon Park**, have body mass values above 500.That gives us a concept  of how body mass varies across parks and distribution type across the park.
+   
+
+
+Create a histogram to show the distribution of the body mass a cross the various habitat.
+
+```{r message=FALSE, warning=FALSE}
+ #Creating a histogram to explore the body mass distribution over the habitats
+ # Create a ggplot where the x-axis represents body mass 
+ggplot(Mahyoub_data_cleaned, aes(x = body_mass)) +
+  # Add a histogram layer using pink bar
+  geom_histogram(fill = "pink", binthwith = 20 ) +
+  #split the histogram into separate panels for each habitat
+  facet_wrap( ~ habitat) +
+  # apply a black and white theme
+  theme_bw() +
+  # add a title
+  labs(
+    title = "Body Mass Distribution a cross habitats"
+  )
+  
+```
+
+The figure shows that woodland habitats show higher and more variable body mass values,this suggest that habitats type may influence body mass.
+
+Creating a scatter plot to visualise the body mass over the parks. This plot used to explore the different of the body mass across the parks
+
+
+```{r}
+# Create a ggplot to visualise the body mass a cross parks
+# create ggplot object 
+ggplot(Mahyoub_data_cleaned, aes(x = "" , y = body_mass)) +
+  # add points 
+  geom_point(position = position_jitter(width = .9),# apply jitter to reduce the overlap                 
+             alpha = 0.4,             # transparency
+             color = "darkblue",      #Set the points color to darkblue
+             size = 1.5 )  +          # points size 1.5 
+  # facet the graphs to show the parks separatelly 
+  facet_grid( ~ park) +
+  # add a clean black and white theme
+  theme_bw() +
+  labs(
+    title = ""
+  )
+
+```
+
+As shown above, body mass differs among the parks. And each park has a different baseline(start body mass). For example, **Golden Turk** staring point is  200 and**Savanna Whisper Reserve** is 260  . That indicates that each park has a different baseline body mass (starting mass). Therefore, the park will be included as a random intercept in the mixed-effects model. 
+
+What does Random intercept mean? will be explained  below
+
+
+Now, we need to examine the relationship between body mass and the environmental effects and assess if these effects differ across the parks. This helps to  understand if there are significant effects before the model.   
+
+
+```{r message=FALSE, warning=FALSE}
+# visualise the relationship between body mass and average temperature a cross parks
+# Create ggplot
+ggplot(Mahyoub_data_cleaned, aes(x = mean_annual_temperature_celsius, y = body_mass,color = park)) +
+  # add points 
+  geom_point() + 
+  # add linear regression lines for each park
+  geom_smooth(method = "lm", se=FALSE) +
+  # apply a black and white theme
+  theme_bw() +
+  # add a title 
+  labs(
+    title = "Body mass and mean annual temperature across parks"
+  )
+
+```
+
+```{r message=FALSE, warning=FALSE}
+  #visualise the zebra body mass by distance to water a cross parks
+  # Create a ggplot
+ggplot(Mahyoub_data_cleaned, aes(x = distance_to_water_km, y = body_mass, color=park)) +
+   # add points
+  geom_point(alpha = 0.8) +
+   # add linear regression lines for each park
+  geom_smooth(method = "lm",se = FALSE) +
+   # Apply a black and white theme 
+  theme_bw() +
+   # add a title 
+  labs(
+    title ="Body mass and Distance to water across parks" 
+  )
+
+```
+
+```{r message=FALSE, warning=FALSE}
+#visualise the relationship between body mass and Average annual rainfall a cross parks
+  # Create a ggplot
+ggplot(Mahyoub_data_cleaned, aes(x = average_annual_rainfall_mm, y = body_mass, color = park)) +
+  # add points
+  geom_point(alpha = 0.8) +
+  # add linear regression lines for each park
+  geom_smooth(method = "lm",se = FALSE) +
+  # apply a black and white theme 
+  theme_bw() +
+  # add a title 
+  labs(
+    title = "Body mass and average annual rainfall across parks" 
+    
+      )
+```
+
+From the Figures above we understand that  
+
+* Across all environmental variables, the slopes are similar across parks, indicating that the relationship between body mass and environmental conditions does not differ between parks.For instance,in the mean annual temperature figure, we observed that most parks have similar slops indicating similar changes across parks.However,in Savanna Whisper Reserve which shows a slightly different slop which is small and not a big effect.the figures also provide a concept about the type of slops that should be included in the model.
+ 
+* Distance to water has an negative effects to the body mass as show above. this give us an idea about the distance to water effect before starting the model.
+
+# Model structure
+
+* Fixed effects things we have measured such as (distance to water, avarage temperature)
+* Random effects account for the differences between groups within a larger set of data such as park groups in zebra data. 
+
+**Note**: Random effects can often be included as fixed effects in a model, depending on the model objectives
+
+NoW we first describe the study variables. Body mass is treated as the main response variable, while all other variables are considered predictors. Among these predictor variables, parks and observers are modelled as random effects because the data were collected across different parks and measured by other observers. We do not want to compare individual parks or observers. They are included only to account for differences between parks and observers and to ensure the results are accurate. Habitat and migratory status are modelled as fixed variables. The aim is to compare body mass across different habitat types, such as deserts and woodlands, and between migratory and resident individuals to see whether these factors affect body mass. environmental variables, including observers. Enviromental variables (distance to water, mean annual temperature, and mean annual rainfall) are also included as fixed effects because they directly influence body mass.
+
+[Mixed-effects-consideration](https://csc-ubc-okanagan.github.io/csc-data-blog/p/when-to-consider-random-or-fixed-effects-in-the-model/)
+
+Random effects have two types: Random slopes and Random intercepts. In this study, body mass differs across parks and observers, indicating that baseline body mass differs across groups. Therefore, random intercepts are included for both parks and observers. Additionally, the effect of some predictors may vary between parks.Therefore, we test random slopes for parks  as it is  shown above in the environmental variable figures, most slopes are similar, indicating no need for random slopes for parks.
+
+[Random slops and intercepts model ](https://www.bristol.ac.uk/cmm/learning/videos/random-slopes.html) [Useful Examples](https://mfviz.com/hierarchical-models/)
+
+# Fitting the  distribution 
+
+Using the fitdist() function to select an appropriate starting distribution. Since the zebra weight is a continuous variable, we will first consider fitting Gaussian(normal) and Gamma distributions.
+
+Fitting a Gamma distirbution.
+
+```{r warning=FALSE, message=FALSE}
+
+## fit a Gamma distribution to the data
+# Create an object to store the fitted gamma 
+fit_gamma <- fitdist(Mahyoub_data_cleaned$body_mass,  # select the body mass variable 
+                    distr = "gamma")                  # specify gamma
+
+plot(fit_gamma)                          # plot the fitted gamma out 
+
+```
+
+```{r warning=FALSE}
+#statistics check 
+
+gofstat(fit_gamma)                                  # calculate  the Goodness-of-fit statistics
+
+```
+
+Fitting a normal distribution
+
+```{r warning=FALSE}
+# fit a Gamma distribution to the data
+# Create an object to store the fitted gamma 
+fit_norm <- fitdist(Mahyoub_data_cleaned$body_mass,  # select the body mass variable
+                    distr = "norm")                  # specify normal
+
+plot(fit_norm)                                        # plot the fitted gamma out 
+
+```
+
+```{r warning=FALSE}
+
+##statistic check
+gofstat(fit_norm)                                                # calculate the Goodness-of-fit statistics
+
+```
+
+According to the results above for both Gamma and Normal distributions, the empirical and theoretical density curves (top left graph) of the Normal distribution show an acceptable fit. Still, the Gamma distribution provides a better fit overall. Gamma could be preferred and a better fit because some body mass values exceeding 600 -700kg, which is called the right tail, could be better fit by the Gamma distribution. In a Q-Q plot, the data quantiles are shown to match those of a theoretical distribution. The gamma distribution better fits the data as more points lie on the line,as shown in the graphs.Additionally, in Gama distribution the empirical and theoretical CDF and P–P plot provide a good results.
+
+Furthermore, the goodness-of-fit statistics support this observation. The gamma distribution has a smaller Kolmogorov-Smirnov statistic (0.05560621), indicating that the empirical and theoretical curves are closer. Similarly, the Cramer-von Mises statistic, which measures the error between the empirical and theoretical, is smaller for the Gamma distribution (0.08747656), indicating that the model fits the data more closely. The Anderson-Darling statistic is also lower for the Gamma distribution (0.57678910) than for the normal distribution (1.87206063), indicating a better fit in the tails. [fitdistrplus](https://www.jstatsoft.org/article/view/v064i04) [Gamma distribution](https://statisticsbyjim.com/probability/gamma-distribution/) [Normal distribution](https://statisticsbyjim.com/basics/normal-distribution/).
+
+# Fitting a model
+
+Fitting a model with random intercepts (park- observer),
+
+[GLMMS](https://bbolker.github.io/mixedmodels-misc/glmmFAQ.html#gamma-glmms)
+
+
+```{r warning=FALSE}
+# Fit a generalized linear mixed model(Glmm) 
+#  body mass is the  response and others are predictors
+M_model2 <- glmmTMB(
+  body_mass ~ habitat +
+   migratory_status +
+    tourism +
+    # Scale continuous predictors to improve model convergence
+    scale(distance_to_water_km) +
+   scale(mean_annual_temperature_celsius) +
+    scale(average_annual_rainfall_mm) +
+   #Observer and parks are included as crossed random effects with random intercepts
+   (1|observer) +    
+    (1|park ),
+  data = Mahyoub_data_cleaned,
+# Apply a Gamma distribution with log link
+  family=Gamma(link = "log")) 
+
+
+
+
+```
+
+# Assessing GLMM model fits
+
+After fitting the model, We need to assess how well it fits the data. For the GLMMs model fit check, We use the DHARMa package because it provides a more reliable check. That happens by comparing real data(zebra dataset) with the data generated by the model using DAHRAMa.
+
+## General residuals check
+```{r warning=FALSE}
+# simulate the residuals from the M_model2
+##setting the number of sims to 1000
+M_model2_simu <- simulateResiduals(M_model2, n = 1000)
+
+##plot out the residuals
+plot(M_model2_simu)
+
+```
+
+The QQ plot shows that the observed values represent the residuals from the data, while the expected values represent the distribution of residuals predicted by the model. If the model is a good fit, the points should lie close to the reference line. As shown above, there is no strong curvature, indicating a good fit for the model.Evidence to that the p-value is > 0.5.
+
+The right figure plots the model predicted values on x-axis, with the DHARMa residuals on y-axis. the dots are randomly distributed and the smooth lines are flat, showing no curvature, indicating the model fits the data well, and no major problems are detected.
+[DHARMa](https://www.maths.bris.ac.uk/R/web/packages/DHARMa/DHARMa.pdf)
+
+## testing Dipersion 
+
+We also test[dispersion](https://theoreticalecology.github.io/dispersionTest/)  to ensure that model fits the data.This function performs simulation based tests for over or under dispersion.
+
+```{r warning=FALSE}
+# test dispersion 
+testDispersion(M_model2_simu)
+
+```
+
+from the results we see dispersion =1.0437 which close to 1. A value of 1 is exactly what the model expect. also P value > 0.05, so that's both mean there is no evidence of over or under dispersion and the model is well fit.
+
+
+## Outlier test 
+DHARMa also provides a suite of other test functions which allow us to run diagnostics on the simulated outputs from simulateResiduals
+
+```{r warning=FALSE}
+
+## test to see where there are outliers
+testOutliers(M_model2_simu, plot = TRUE)
+
+```
+The grey bars show the residuals, and the red bars mark possible outliers in our graph. We have just one red bar, and the p-value is 0.3256, so there is no evidence of a problem, and the model fits well.
+
+# Final visual checks
+we know that our model is fitted and this is just an extra step to ensure of that.
+```{r warning=FALSE}
+## add in the predicted values from the model
+Mahyoub_data_cleaned$predicted <- predict(M_model2,
+                                     newdata = Mahyoub_data_cleaned,
+                                     type = "response")
+##plot the predicted against the observed
+ggplot(Mahyoub_data_cleaned, aes(x = body_mass,
+                            y = predicted)) +
+  geom_point(col="grey") +
+  geom_abline(slope = 1,intercept = 0) +
+  # Apply a black and white theme 
+  theme_bw() +
+  xlab("Observed") +
+  ylab("Predicted")
+
+```
+
+predicted values are scattered around 1:1 line,Well done.
+
+# What does our model ACTUALLY SAY ?  
+
+```{r}
+##look at the model summary:
+summary(M_model2)
+
+```
+
+ Because the body mass was modeled using a gamma link distribution. Log link means estimates on the logarithmic scale. To interpret the results, the coefficients were exponentiated to obtain a change on the original scale (real numbers)
+ 
+1-habitatSavanna                     0.01631                
+2-habitatWoodland                    0.01210
+3-migratory_statusResident           0.04019
+4-tourismLow                        -0.01956
+5-distance_to_water_km              -0.00664
+6-mean_annual_temperature_celsius    0.00110
+7-average_annual_rainfall_mm        -0.000025
+                                   
+* In savanna and woodland habitats, body mass shows a slight increase 
+* Residents show slightly higher body mass than migratory 
+* Law tourism shows a slight decrease in body mass
+* Body mass shows a slight decrease with increasing distance to water; however, there are no significant results  correlation.that's mean Higher temperature = increase in body mass
+* Average annual rainfall shows a tiny change in body mass. Higher rainfall = decrease in body mass
+
+The fixed effect results show that none of the predictors show statistically significant with the body mass, all p values > 0.05
+
+
+# Plotting predicted values
+
+
+```{r warning=FALSE,message=FALSE}
+# Create a new object
+# Predict the distance to water effects 
+Zebra_pred <- ggpredict(M_model2,terms = c("distance_to_water_km","park"),
+type ="random") 
+  
+##plot the results
+plot(Zebra_pred, alpha = 0) + ggtitle("Predicted values of the body mass to distence to water across parks")
+  
+
+```
+As we notice that by increasing  the distance to water the body mass is decreasing 
+
+
+```{r warning=FALSE, message=FALSE}
+# Creat anew object
+# predict the Average annual rainfall effects  
+Zebra_pred <- ggpredict(M_model2,terms = c("average_annual_rainfall_mm","park"),
+type ="random") 
+  
+##plot the results
+plot(Zebra_pred, alpha = 0) +
+  # add title
+  ggtitle("Predicted values of the body mass to the annual rainfall across parks")
+
+```
+* As shown above from the slops is slightly effect 
+
+```{r warning=FALSE, message=FALSE}
+# Create a new object 
+# predict the toursim effects 
+
+Zebra_pred <- ggpredict(M_model2,terms = c("tourism"),
+type ="random") 
+  
+##plot the results
+plot(Zebra_pred, alpha = 0) +
+#add title
+ggtitle("predicted body mass by tourism level")
+  
+
+```
+
+
+
+
+```{r warning=FALSE, message=FALSE}
+#Create a new object
+# predict the habitat effect
+Zebra_pred <- ggpredict(M_model2,terms = c("habitat"),
+type ="random") 
+  
+##plot the results
+plot(Zebra_pred, alpha = 0) +
+## add title
+ggtitle("predicted body mass by habitate")
+
+```
+# Conclusion
+
+This study aimed to examine the effects of variables on body mass, and this objective was achieved. In this study, a generalised linear mixed gamma model was used to investigate the impact, and the results indicate that the distance to water may be the variable that affects body mass. However, the effect is not statistically significant. At the same time, most environmental factors and other variables, such as habitats and tourism levels, had little impact on body mass, and none showed significant effects. Therefore, future analyses using larger samples may help clarify these relationships.
+
+# Additional Note
+After carefully completing all the steps, we found that the model fits the data well, indicating that our results are reliable and expected to be statistically significant in the distance to water variable. 
+At this stage, our primary goal is to ensure the analysis has been conducted correctly. we fitted an additional model using the same dataset, this time applying a log transformation to body mass and fitting an linear model which runs with a Gaussian distribution, as we see the results closely to the GLMMs model, this analysis we performed to confirm if there any statistically significant.
+
+```{r}
+
+Mahyoub_data_cleaned$log_body_mass <- log(Mahyoub_data_cleaned$body_mass)
+
+
+M_model5_lmer <- lmer(log_body_mass ~ 
+                        habitat + migratory_status + tourism+
+                          distance_to_water_km +
+                          mean_annual_temperature_celsius +
+                        average_annual_rainfall_mm + 
+                        (1|park)+(1|observer),
+                      data = Mahyoub_data_cleaned
+)
+summary(M_model5_lmer)
+
+```
+
+
+
+  
+
+
+
+
